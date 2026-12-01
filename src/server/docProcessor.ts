@@ -35,7 +35,7 @@ export async function extractTextFromFile(filePath: string, fileType: string): P
   if (fileType === 'pdf') {
     try {
       const data = await pdfParse(buffer);
-      const fullText = data.text.trim();
+      const fullText: string = String(data?.text ?? '').trim();
 
       // If text extracted is sparse, try page-by-page splitting
       const totalPages = data.numpages || 1;

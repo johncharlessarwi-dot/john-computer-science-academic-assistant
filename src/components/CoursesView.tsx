@@ -12,6 +12,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { Course, Document } from '../types.js';
+import type { NavTab } from './Navigation.js';
 
 interface CoursesViewProps {
   courses: Course[];
@@ -19,7 +20,7 @@ interface CoursesViewProps {
   onCreateCourse: (data: Partial<Course>) => Promise<void>;
   onDeleteCourse: (id: string) => Promise<void>;
   onSelectCourseForChat: (courseId: string) => void;
-  setActiveTab: (tab: string) => void;
+  setActiveTab: (tab: NavTab) => void;
 }
 
 export function CoursesView({
