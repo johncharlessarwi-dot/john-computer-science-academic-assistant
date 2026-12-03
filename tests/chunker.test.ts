@@ -17,3 +17,13 @@ test('accepts normal chunk configuration', () => {
   assert.ok(chunks.length > 1);
   assert.equal(chunks[0].pageNumber, 1);
 });
+
+test('never splits a supplementary Unicode character across chunk boundaries', () => {
+  const text = ('A'.repeat(39) + '🧠' + 'B'.repeat(80)).repeat(3);
+  const chunks = chunkDocumentPages([{ pageNumber: 1, text }], 'unicode', 'u1', 'c1', 'notes.txt', 40, 5);
+  const combined = chunks.map(chunk => chunk.content).join('');
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(chunk => !/[\uD800-\uDBFF]$/.test(chunk.content)));
+  assert.ok(chunks.every(chunk => !/^[\uDC00-\uDFFF]/.test(chunk.content)));
+  assert.ok(combined.includes('🧠'));
+});
