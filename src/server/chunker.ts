@@ -72,6 +72,11 @@ export function chunkDocumentPages(
       }
 
       start = end - overlap;
+      if (start > 0 && start < pText.length) {
+        const previous = pText.charCodeAt(start - 1);
+        const current = pText.charCodeAt(start);
+        if (previous >= 0xd800 && previous <= 0xdbff && current >= 0xdc00 && current <= 0xdfff) start--;
+      }
       if (start < 0 || start >= pText.length || end === pText.length) {
         break;
       }
