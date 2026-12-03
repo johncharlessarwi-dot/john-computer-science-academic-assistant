@@ -36,7 +36,8 @@ export function chunkDocumentPages(
 
     let start = 0;
     while (start < pText.length) {
-      let end = start + targetChunkSize;
+      let end = Math.min(start + targetChunkSize, pText.length);
+      // Keep UTF-16 surrogate pairs intact so OCR text and emoji are never corrupted.
       if (end < pText.length) {
         // Try to break at a period, newline, or space
         const lastPeriod = pText.lastIndexOf('.', end);
@@ -49,6 +50,11 @@ export function chunkDocumentPages(
         end = pText.length;
       }
 
+      if (end < pText.length && end > start) {
+        const previous = pText.charCodeAt(end - 1);
+        const next = pText.charCodeAt(end);
+        if (previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--;
+      }
       const chunkContent = pText.slice(start, end).trim();
       if (chunkContent.length > 20) {
         chunks.push({
@@ -66,6 +72,11 @@ export function chunkDocumentPages(
       }
 
       start = end - overlap;
+      if (start > 0 && start < pText.length) {
+        const previous = pText.charCodeAt(start - 1);
+        const current = pText.charCodeAt(start);
+        if (previous >= 0xd800 && previous <= 0xdbff && current >= 0xdc00 && current <= 0xdfff) start--;
+      }
       if (start < 0 || start >= pText.length || end === pText.length) {
         break;
       }
