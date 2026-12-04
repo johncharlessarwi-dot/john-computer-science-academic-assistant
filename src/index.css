@@ -1,1 +1,8 @@
 @import "tailwindcss";
+
+:root{color-scheme:light dark}
+:where(a,button,input,select,textarea,[role="button"]):focus-visible{outline:3px solid #38bdf8;outline-offset:3px}
+button,input,select,textarea{min-height:44px}
+img,video{max-width:100%;height:auto}
+@media(max-width:640px){.container{padding-inline:1rem}.grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
