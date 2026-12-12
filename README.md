@@ -10,6 +10,8 @@
 
 # 🎓 John Computer Science Academic Assistant
 
+[![Proprietary License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
+
 <p align="center">
   <strong>An AI-Powered Academic Learning Platform for Computer Science Students</strong>
 </p>
