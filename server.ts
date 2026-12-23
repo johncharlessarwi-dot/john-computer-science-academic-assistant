@@ -178,7 +178,11 @@ app.put('/api/ai/provider', (req, res) => {
   }
   if (provider !== 'openai-compatible') return res.status(400).json({ error: 'Unsupported AI provider.' });
   try {
-    const settings = validateOpenAICompatibleSettings(req.body);
+    const previous = userAIProviders.get(userId);
+    const apiKey = typeof req.body.apiKey === 'string' && req.body.apiKey.trim()
+      ? req.body.apiKey
+      : previous?.provider === 'openai-compatible' ? previous.apiKey : '';
+    const settings = validateOpenAICompatibleSettings({ ...req.body, apiKey });
     userAIProviders.set(userId, { provider: 'openai-compatible', ...settings });
     return res.json({ success: true, provider: 'openai-compatible' });
   } catch (error) {
