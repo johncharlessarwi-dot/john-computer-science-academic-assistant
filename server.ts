@@ -8,6 +8,7 @@ import { LoginLimiter } from './src/server/loginLimiter.js';
 import multer from 'multer';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
+import { generateOpenAICompatibleText, validateOpenAICompatibleSettings, OpenAICompatibleSettings } from './src/server/openAICompatible.js';
 import { db } from './src/server/db.js';
 import { extractTextFromFile } from './src/server/docProcessor.js';
 import { chunkDocumentPages } from './src/server/chunker.ts';
@@ -48,6 +49,34 @@ const storage = multer.diskStorage({
   },
 });
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } }); // 50MB max file size
+
+
+type UserAIProvider = { provider: 'gemini' } | ({ provider: 'openai-compatible' } & OpenAICompatibleSettings);
+const userAIProviders = new Map<string, UserAIProvider>();
+
+function hasAIProvider(userId: string): boolean {
+  return userAIProviders.get(userId)?.provider === 'openai-compatible' || Boolean(process.env.GEMINI_API_KEY);
+}
+
+async function generateAIText(userId: string, prompt: string, options: { temperature?: number; jsonMode?: boolean; systemInstruction?: string; responseSchema?: unknown; responseMimeType?: string } = {}): Promise<string> {
+  const configured = userAIProviders.get(userId);
+  if (configured?.provider === 'openai-compatible') {
+    const fullPrompt = options.systemInstruction ? options.systemInstruction + '\n\n' + prompt : prompt;
+    return generateOpenAICompatibleText(configured, fullPrompt, { temperature: options.temperature, jsonMode: options.jsonMode });
+  }
+  if (!process.env.GEMINI_API_KEY) throw new Error('No AI provider is configured.');
+  const response = await ai.models.generateContent({
+    model: 'gemini-3.6-flash',
+    contents: prompt,
+    config: {
+      ...(options.systemInstruction ? { systemInstruction: options.systemInstruction } : {}),
+      ...(typeof options.temperature === 'number' ? { temperature: options.temperature } : {}),
+      ...(options.responseSchema ? { responseSchema: options.responseSchema as any } : {}),
+      ...(options.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
+    },
+  });
+  return response.text || '';
+}
 
 // Gemini API Initialization
 const ai = new GoogleGenAI({
@@ -124,9 +153,43 @@ app.use('/api', (req, res, next) => {
 });
 
 app.post('/api/auth/logout', (req, res) => {
+  const userId = sessions.verify(sessionToken(req.headers.cookie));
+  if (userId) userAIProviders.delete(userId);
   sessions.revoke(sessionToken(req.headers.cookie));
   res.clearCookie('jcsaa_session', { path: '/', sameSite: 'strict', secure: process.env.NODE_ENV === 'production', httpOnly: true });
   return res.json({ success: true });
+});
+
+app.get('/api/ai/provider', (req, res) => {
+  const userId = req.headers['x-user-id'] as string;
+  const configured = userAIProviders.get(userId);
+  if (configured?.provider === 'openai-compatible') {
+    return res.json({ provider: configured.provider, baseUrl: configured.baseUrl, model: configured.model, configured: true });
+  }
+  return res.json({ provider: 'gemini', configured: Boolean(process.env.GEMINI_API_KEY) });
+});
+
+app.put('/api/ai/provider', (req, res) => {
+  const userId = req.headers['x-user-id'] as string;
+  const provider = req.body?.provider;
+  if (provider === 'gemini') {
+    userAIProviders.set(userId, { provider: 'gemini' });
+    return res.json({ success: true, provider: 'gemini' });
+  }
+  if (provider !== 'openai-compatible') return res.status(400).json({ error: 'Unsupported AI provider.' });
+  try {
+    const settings = validateOpenAICompatibleSettings(req.body);
+    userAIProviders.set(userId, { provider: 'openai-compatible', ...settings });
+    return res.json({ success: true, provider: 'openai-compatible' });
+  } catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid provider settings.' });
+  }
+});
+
+app.delete('/api/ai/provider', (req, res) => {
+  const userId = req.headers['x-user-id'] as string;
+  userAIProviders.delete(userId);
+  return res.json({ success: true, provider: 'gemini' });
 });
 
 app.get('/api/auth/me', (req, res) => {
@@ -371,7 +434,7 @@ STRICT ACADEMIC RAG RULES:
   let assistantText = '';
   let isSourceBased = citations.length > 0;
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (!hasAIProvider(userId)) {
     if (citations.length > 0) {
       assistantText = `## Answer\nBased on your uploaded course notes:\n\n${searchResults.map(s => s.chunk.content).join('\n\n')}\n\n## Key Points\n- Direct concept definition from lecture materials.\n- Review relevant page references below.`;
     } else {
@@ -380,15 +443,7 @@ STRICT ACADEMIC RAG RULES:
   } else {
     try {
       const fullPrompt = `${contextText}\n\nSTUDENT QUESTION:\n${prompt}`;
-      const aiRes = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
-        contents: fullPrompt,
-        config: {
-          systemInstruction,
-          temperature: 0.2,
-        },
-      });
-      assistantText = aiRes.text || 'Unable to generate response.';
+      assistantText = await generateAIText(userId, fullPrompt, { systemInstruction, temperature: 0.2 }) || 'Unable to generate response.';
     } catch (e: any) {
       console.error('AI chat error:', e);
       assistantText = 'The AI service is temporarily unavailable. Please try again later.';
@@ -450,7 +505,7 @@ app.post('/api/quiz/generate', async (req, res) => {
 
   const contextSnippet = chunks.slice(0, 10).map(c => `[Doc: ${c.fileName}, Pg: ${c.pageNumber}] ${c.content}`).join('\n\n');
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (!hasAIProvider(userId)) {
     // Return structured default fallback quiz if key unavailable
     const quiz: Quiz = {
       id: 'quiz_' + Date.now(),
@@ -488,35 +543,39 @@ Topic focus: ${topic || 'General Course Content'}.
 COURSE NOTES CONTEXT:
 ${contextSnippet}
 
-Return ONLY a JSON array of question objects matching this JSON schema.
+Return ONLY valid JSON in this exact shape: {"questions":[{"question":"...","type":"mcq|true_false|short_answer|essay|coding","options":[],"correctAnswer":"...","explanation":"...","difficulty":"...","sourceDocName":"...","sourcePage":1}]} .
 `;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              question: { type: Type.STRING },
-              type: { type: Type.STRING, description: 'mcq | true_false | short_answer | essay | coding' },
-              options: { type: Type.ARRAY, items: { type: Type.STRING } },
-              correctAnswer: { type: Type.STRING },
-              explanation: { type: Type.STRING },
-              difficulty: { type: Type.STRING },
-              sourceDocName: { type: Type.STRING },
-              sourcePage: { type: Type.NUMBER },
+    const responseText = await generateAIText(userId, prompt, {
+      jsonMode: true,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          questions: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                question: { type: Type.STRING },
+                type: { type: Type.STRING, description: 'mcq | true_false | short_answer | essay | coding' },
+                options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                correctAnswer: { type: Type.STRING },
+                explanation: { type: Type.STRING },
+                difficulty: { type: Type.STRING },
+                sourceDocName: { type: Type.STRING },
+                sourcePage: { type: Type.NUMBER },
+              },
+              required: ['question', 'type', 'correctAnswer', 'explanation'],
             },
-            required: ['question', 'type', 'correctAnswer', 'explanation'],
           },
         },
+        required: ['questions'],
       },
     });
 
-    const parsedQuestions: QuizQuestion[] = JSON.parse(response.text || '[]');
+    const parsedQuizPayload = JSON.parse(responseText || '[]');
+    const parsedQuestions: QuizQuestion[] = Array.isArray(parsedQuizPayload) ? parsedQuizPayload : (parsedQuizPayload.questions || []);
     parsedQuestions.forEach((q, idx) => {
       q.id = `q_${Date.now()}_${idx}`;
     });
@@ -573,15 +632,13 @@ app.post('/api/exam/submit', async (req, res) => {
       if (sAns.trim().length === 0) {
         scoreEarned = 0;
         feedback = 'No answer provided.';
-      } else if (!process.env.GEMINI_API_KEY) {
+      } else if (!hasAIProvider(userId)) {
         scoreEarned = sAns.length > 15 ? 8 : 4;
         isCorrect = scoreEarned >= 6;
         feedback = 'Evaluated based on academic material matching.';
       } else {
         try {
-          const evalRes = await ai.models.generateContent({
-            model: 'gemini-3.6-flash',
-            contents: `
+          const evalText = await generateAIText(userId, `
 You are an academic Computer Science exam grader.
 QUESTION: ${q.question}
 EXPECTED MODEL ANSWER: ${q.correctAnswer}
@@ -589,10 +646,8 @@ STUDENT ANSWER: ${sAns}
 
 Evaluate accuracy out of 10 points. Return ONLY a JSON object:
 { "score": number (0-10), "isCorrect": boolean, "feedback": "constructive explanation" }
-`,
-            config: { responseMimeType: 'application/json' },
-          });
-          const parsed = JSON.parse(evalRes.text || '{}');
+`, { jsonMode: true, responseMimeType: 'application/json' });
+          const parsed = JSON.parse(evalText || '{}');
           scoreEarned = parsed.score || 5;
           isCorrect = parsed.isCorrect ?? (scoreEarned >= 6);
           feedback = parsed.feedback || 'Evaluated by AI Assistant.';
@@ -669,7 +724,7 @@ app.post('/api/flashcards/generate', async (req, res) => {
 
   const context = chunks.slice(0, 8).map(c => c.content).join('\n\n');
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (!hasAIProvider(userId)) {
     const fallbackCards: Flashcard[] = Array.from({ length: 5 }).map((_, i) => ({
       id: 'fc_' + Date.now() + '_' + i,
       userId,
@@ -694,17 +749,12 @@ Topic: ${topic || 'General Course Content'}.
 NOTES CONTEXT:
 ${context}
 
-Return ONLY a JSON array of flashcard objects:
-[{ "front": "question/concept", "back": "detailed answer/explanation", "topic": "...", "difficulty": "Easy|Medium|Hard" }]
+Return ONLY valid JSON in this exact shape: {"flashcards":[{"front":"question/concept","back":"detailed answer/explanation","topic":"...","difficulty":"Easy|Medium|Hard"}]}
 `;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
-      contents: prompt,
-      config: { responseMimeType: 'application/json' },
-    });
-
-    const parsed = JSON.parse(response.text || '[]');
+    const responseText = await generateAIText(userId, prompt, { jsonMode: true, responseMimeType: 'application/json' });
+    const parsedPayload = JSON.parse(responseText || '[]');
+    const parsed = Array.isArray(parsedPayload) ? parsedPayload : (parsedPayload.flashcards || []);
     const newCards: Flashcard[] = parsed.map((item: any, idx: number) => ({
       id: 'fc_' + Date.now() + '_' + idx,
       userId,
@@ -746,7 +796,7 @@ app.post('/api/summarize', async (req, res) => {
 
   const contextText = chunks.slice(0, 10).map(c => `[Pg ${c.pageNumber}] ${c.content}`).join('\n\n');
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (!hasAIProvider(userId)) {
     return res.json({
       summary: `## Academic Summary (${summaryType || 'Exam Revision'})\n\n### Key Concepts\n- Memory hierarchy and register operations\n- Fetch-Decode-Execute pipeline execution\n- Page fault handling and caching algorithms\n\n### Exam Tips\n1. Focus on diagramming the memory hierarchy.\n2. Review page replacement algorithm comparisons.`,
     });
@@ -765,12 +815,8 @@ NOTES CONTEXT:
 ${contextText}
 `;
 
-    const resAi = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
-      contents: prompt,
-    });
-
-    return res.json({ summary: resAi.text || 'Summary generated.' });
+    const summaryText = await generateAIText(userId, prompt);
+    return res.json({ summary: summaryText || 'Summary generated.' });
   } catch (e: any) {
     return res.status(500).json({ error: 'Summarization failed: ' + e.message });
   }

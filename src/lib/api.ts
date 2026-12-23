@@ -25,6 +25,12 @@ const headers = () => ({
 });
 
 export const api = {
+  getAIProvider: async () => (await fetch('/api/ai/provider', { headers: headers() })).json(),
+  saveAIProvider: async (settings: { provider: 'gemini' | 'openai-compatible'; baseUrl?: string; model?: string; apiKey?: string }) => {
+    const res = await fetch('/api/ai/provider', { method: 'PUT', headers: headers(), body: JSON.stringify(settings) });
+    return res.json();
+  },
+  resetAIProvider: async () => (await fetch('/api/ai/provider', { method: 'DELETE', headers: headers() })).json(),
   // Auth
   logout: async () => {
     const res = await fetch('/api/auth/logout', { method: 'POST', headers: headers() });

@@ -12,6 +12,7 @@ import { SummariesView } from './components/SummariesView.js';
 import { AnalyticsView } from './components/AnalyticsView.js';
 import { ProfileView } from './components/ProfileView.js';
 import { AdminView } from './components/AdminView.js';
+import { AIProviderView } from './components/AIProviderView.js';
 import { api } from './lib/api.js';
 import {
   User,
@@ -345,6 +346,8 @@ export function App() {
               setActiveTab={setActiveTab}
             />
           )}
+
+          {activeTab === 'ai_provider' && <AIProviderView />}
 
           {activeTab === 'profile' && (
             <ProfileView

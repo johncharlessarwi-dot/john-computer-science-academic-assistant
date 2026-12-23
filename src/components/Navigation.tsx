@@ -15,7 +15,8 @@ import {
   GraduationCap,
   Menu,
   X,
-  Search
+  Search,
+  Settings2
 } from 'lucide-react';
 
 export type NavTab =
@@ -30,7 +31,8 @@ export type NavTab =
   | 'summaries'
   | 'analytics'
   | 'admin'
-  | 'profile';
+  | 'profile'
+  | 'ai_provider';
 
 interface NavigationProps {
   activeTab: NavTab;
@@ -65,6 +67,7 @@ export function Navigation({
     { id: 'summaries', label: 'Summarizer', icon: FileCheck },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'profile', label: 'Profile & Level', icon: GraduationCap },
+    { id: 'ai_provider', label: 'AI Provider Settings', icon: Settings2 },
   ];
 
   if (userRole === 'admin') {
