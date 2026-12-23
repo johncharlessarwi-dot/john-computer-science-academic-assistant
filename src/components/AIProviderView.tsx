@@ -7,7 +7,7 @@ type ProviderStatus = { provider: 'gemini' | 'openai-compatible'; baseUrl?: stri
 export function AIProviderView() {
   const [provider, setProvider] = useState<'gemini' | 'openai-compatible'>('gemini');
   const [baseUrl, setBaseUrl] = useState('https://api.demonroute.com/v1');
-  const [model, setModel] = useState('dphn/Dolphin3.0-Llama3.1-8B');
+  const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [status, setStatus] = useState<ProviderStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,7 +66,7 @@ export function AIProviderView() {
         </fieldset>
         {provider === 'openai-compatible' && <div className="space-y-4 border-t border-slate-100 pt-4">
           <div><label className="mb-1 block text-sm font-medium" htmlFor="provider-base-url">API Base URL</label><input id="provider-base-url" required type="url" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://api.demonroute.com/v1" className="w-full rounded-lg border border-slate-300 p-3 text-sm" /></div>
-          <div><label className="mb-1 block text-sm font-medium" htmlFor="provider-model">Model ID</label><input id="provider-model" required value={model} onChange={e => setModel(e.target.value)} placeholder="provider/model-name" className="w-full rounded-lg border border-slate-300 p-3 text-sm" /></div>
+          <div><label className="mb-1 block text-sm font-medium" htmlFor="provider-model">Model ID</label><input id="provider-model" required value={model} onChange={e => setModel(e.target.value)} placeholder="Enter the model ID supported by your provider" className="w-full rounded-lg border border-slate-300 p-3 text-sm" /></div>
           <div><label className="mb-1 flex items-center gap-2 text-sm font-medium" htmlFor="provider-key"><KeyRound size={15} /> Your API Key</label><input id="provider-key" required={!(status?.provider === 'openai-compatible' && status.configured)} type="password" autoComplete="new-password" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder={status?.provider === 'openai-compatible' && status.configured ? 'Key already configured — enter a new key to rotate' : 'Paste your provider API key'} className="w-full rounded-lg border border-slate-300 p-3 text-sm" /></div>
           <p className="flex items-start gap-2 text-xs text-slate-500"><ShieldCheck size={16} className="shrink-0 text-emerald-600" /> The key is sent over your authenticated session, held only in server memory, never saved to the database, never returned to the browser, and cleared when you log out or the server restarts.</p>
           <p className="text-xs text-amber-700">Only connect to providers you trust. Uploaded lecture notes and prompts are sent to the selected provider for processing. Review its privacy and retention terms before use.</p>
