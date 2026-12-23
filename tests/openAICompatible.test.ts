@@ -29,13 +29,17 @@ test('sends OpenAI-compatible chat completions with bearer auth and JSON mode', 
     return new Response(JSON.stringify({ choices: [{ message: { content: '{"summary":"ok"}' } }] }), { status: 200 });
   }) as typeof fetch;
   try {
-    const result = await generateOpenAICompatibleText(validateOpenAICompatibleSettings(valid), 'Summarize these notes', { temperature: 0.2, jsonMode: true });
+    const result = await generateOpenAICompatibleText(validateOpenAICompatibleSettings(valid), 'Summarize these notes', { temperature: 0.2, jsonMode: true, systemInstruction: 'Follow academic integrity rules.' });
     assert.equal(result, '{"summary":"ok"}');
     assert.equal(captured?.url, 'https://api.demonroute.com/v1/chat/completions');
     assert.equal((captured?.init?.headers as Record<string, string>).Authorization, 'Bearer test-key');
     const body = JSON.parse(String(captured?.init?.body));
     assert.equal(body.model, valid.model);
     assert.deepEqual(body.response_format, { type: 'json_object' });
+    assert.deepEqual(body.messages, [
+      { role: 'system', content: 'Follow academic integrity rules.' },
+      { role: 'user', content: 'Summarize these notes' },
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }

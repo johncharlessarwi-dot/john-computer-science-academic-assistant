@@ -7,6 +7,7 @@ export interface OpenAICompatibleSettings {
 export interface OpenAICompatibleRequestOptions {
   temperature?: number;
   jsonMode?: boolean;
+  systemInstruction?: string;
 }
 
 export function validateOpenAICompatibleSettings(input: unknown): OpenAICompatibleSettings {
@@ -46,7 +47,10 @@ export async function generateOpenAICompatibleText(
     },
     body: JSON.stringify({
       model: settings.model,
-      messages: [{ role: 'user', content: prompt }],
+      messages: [
+        ...(options.systemInstruction ? [{ role: 'system', content: options.systemInstruction }] : []),
+        { role: 'user', content: prompt },
+      ],
       ...(typeof options.temperature === 'number' ? { temperature: options.temperature } : {}),
       ...(options.jsonMode ? { response_format: { type: 'json_object' } } : {}),
     }),

@@ -61,8 +61,7 @@ function hasAIProvider(userId: string): boolean {
 async function generateAIText(userId: string, prompt: string, options: { temperature?: number; jsonMode?: boolean; systemInstruction?: string; responseSchema?: unknown; responseMimeType?: string } = {}): Promise<string> {
   const configured = userAIProviders.get(userId);
   if (configured?.provider === 'openai-compatible') {
-    const fullPrompt = options.systemInstruction ? options.systemInstruction + '\n\n' + prompt : prompt;
-    return generateOpenAICompatibleText(configured, fullPrompt, { temperature: options.temperature, jsonMode: options.jsonMode });
+    return generateOpenAICompatibleText(configured, prompt, { temperature: options.temperature, jsonMode: options.jsonMode, systemInstruction: options.systemInstruction });
   }
   if (!process.env.GEMINI_API_KEY) throw new Error('No AI provider is configured.');
   const response = await ai.models.generateContent({
