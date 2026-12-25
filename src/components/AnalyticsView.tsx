@@ -11,12 +11,13 @@ import {
   Brain
 } from 'lucide-react';
 import { AnalyticsData, ExamAttempt, Course } from '../types.js';
+import type { NavTab } from './Navigation.js';
 
 interface AnalyticsViewProps {
   analytics: AnalyticsData | null;
   attempts: ExamAttempt[];
   courses: Course[];
-  setActiveTab: (tab: string) => void;
+  setActiveTab: (tab: NavTab) => void;
 }
 
 export function AnalyticsView({
