@@ -361,6 +361,11 @@ export function App() {
 
           {activeTab === 'admin' && <AdminView />}
         </main>
+        <footer className="border-t border-slate-200 bg-white px-6 py-4 text-center text-xs text-slate-500">
+          <p className="font-semibold text-slate-700">Happy New Year 2027 ✨</p>
+          <p className="mt-1">© 2027 John Academic Assistant · Built to support better learning.</p>
+          <p className="mt-1">Developed by John Charles Sarwi · <a className="text-blue-600 underline underline-offset-2" href="https://wa.me/255698170989">Contact developer</a></p>
+        </footer>
       </div>
 
       {/* Global Search Results Modal */}
